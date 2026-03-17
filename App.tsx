@@ -99,6 +99,8 @@ interface CoreInput {
     selectedLevels?: number[];
     selectedColumns?: number[];
     apiKey?: string;
+    gptApiKey?: string;
+    model?: string;
     onProgress?: (percent: number) => void;
 
     // For GENERATE_DOCX (Module 1)
@@ -1056,9 +1058,10 @@ async function original_main_controller(input: CoreInput, mode: number): Promise
       }
 
       case 'ANALYZE': {
-        const { files, selectedLevels, selectedColumns, apiKey, onProgress } = payload;
+        const { files, selectedLevels, selectedColumns, apiKey, gptApiKey, model, onProgress } = payload;
         if (!files || !selectedLevels || !selectedColumns) throw new Error("Missing params");
 
+        const isGptModel = (model || 'gemini-2.5-flash').startsWith('gpt');
         const parts = [];
         const totalFiles = files.length;
 
@@ -1077,102 +1080,75 @@ async function original_main_controller(input: CoreInput, mode: number): Promise
           if (onProgress) onProgress(Math.round(((i + 1) / totalFiles) * 30));
         }
 
-        const ai = new GoogleGenAI({ apiKey: apiKey || process.env.API_KEY || (import.meta as any).env?.VITE_GEMINI_API_KEY });
+        const activeModel = model || 'gemini-2.5-flash';
+
+        // --- Build prompt and schema (used by both GPT and Gemini branches) ---
         const levelsPrompt = selectedLevels.map(l => `CẤP ĐỘ ${l}`).join(', ');
         const sortedCols = [...selectedColumns].sort((a, b) => a - b);
         const isComparison = sortedCols.length > 1;
 
         let columnInstruction = "";
         if (!isComparison) {
-          columnInstruction = `2. CHỈ đếm dấu "+" tại cột "Lần ${sortedCols[0]}". (Bỏ qua các cột khác). Trả về kết quả dạng "X/Y" (X là số đạt, Y là tổng).`;
+          columnInstruction = `2. CHỈ đếm dấu "+" tại cột "Lần ${sortedCols[0]}". (Bỏ qua các cột khác). Trả về kết quả dạng "X/Y".`;
         } else {
-          columnInstruction = `2. Bạn cần so sánh 2 cột: Cột "Lần ${sortedCols[0]}" (Cũ) và Cột "Lần ${sortedCols[1]}" (Mới).
-          - Đếm dấu "+" của cột "Lần ${sortedCols[0]}" (gọi là A).
-          - Đếm dấu "+" của cột "Lần ${sortedCols[1]}" (gọi là B).
-          - Trả về dữ liệu trong bảng dưới dạng chuỗi: "A/Total => B/Total". (Ví dụ: "2/4 => 4/4").
-          - 'percents': tính % dựa trên cột MỚI NHẤT (Lần ${sortedCols[1]}).
-          - 'percentsOld': tính % dựa trên cột CŨ HƠN (Lần ${sortedCols[0]}).`;
+          columnInstruction = `2. So sánh 2 cột: "Lần ${sortedCols[0]}" (Cũ) và "Lần ${sortedCols[1]}" (Mới). Trả về "A/Total => B/Total". 'percents' tính từ cột mới. 'percentsOld' từ cột cũ.`;
         }
 
         const prompt = `
-Bạn là chuyên gia đánh giá ESDM chuyên sâu. Nhiệm vụ của bạn là đọc và trích xuất dữ liệu từ các trang của Phiếu Đánh Giá Chi Tiết ESDM.
+Bạn là chuyên gia đánh giá ESDM chuyên sâu. Trích xuất dữ liệu từ Phiếu Đánh Giá Chi Tiết ESDM.
 
-QUY TẮC PHÂN TÍCH:
+QUY TẮC:
 1. CHỈ xét các cấp độ: ${levelsPrompt}.
 ${columnInstruction}
-3. Ký hiệu "+/-", "-", hoặc ô trống được tính là 0 mục đạt.
-4. Mẫu số (tổng số mục) là tổng số dòng/mục con có trong danh sách kiểm tra của kỹ năng đó tại cấp độ đó.
+3. "+/-", "-", hoặc ô trống = 0 mục đạt.
+4. Mẫu số = tổng số dòng/mục con của kỹ năng đó tại cấp đó.
 
-PHẢI TRẢ VỀ DỮ LIỆU JSON CHÍNH XÁC VỚI CÁC TÊN KỸ NĂNG SAU:
-- Giao tiếp tiếp nhận
-- Giao tiếp diễn đạt
-- Kỹ năng xã hội
-- Bắt chước
-- Nhận thức
-- Chơi
-- Vận động tinh
-- Vận động thô
-- Hành vi thích ứng
-- Hành vi chú ý
-- Tự lập
-- Tổng điểm
+TRẢ VỀ JSON với các kỹ năng: Giao tiếp tiếp nhận, Giao tiếp diễn đạt, Kỹ năng xã hội, Bắt chước, Nhận thức, Chơi, Vận động tinh, Vận động thô, Hành vi thích ứng, Hành vi chú ý, Tự lập, Tổng điểm.
 
 Cấu trúc JSON:
 {
-  "table": [
-    { "skill": "Tên kỹ năng", "level0": "...", "level1": "...", "level2": "...", "level3": "...", "level4": "..." },
-    ...
-  ],
+  "table": [{ "skill": "...", "level0": "...", "level1": "...", "level2": "...", "level3": "...", "level4": "..." }],
   "percents": { "level0": float, "level1": float, "level2": float, "level3": float, "level4": float },
-  ${isComparison ? '"percentsOld": { "level0": float, "level1": float, ... },' : ''}
+  ${isComparison ? '"percentsOld": { "level0": float, "level1": float, "level2": float, "level3": float, "level4": float },' : ''}
   "summary": "Nhận xét tổng quát bằng tiếng Việt..."
 }
 `;
 
         const schemaProperties: any = {
-          table: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                skill: { type: Type.STRING },
-                level0: { type: Type.STRING },
-                level1: { type: Type.STRING },
-                level2: { type: Type.STRING },
-                level3: { type: Type.STRING },
-                level4: { type: Type.STRING }
-              },
-              required: ["skill", "level1", "level2", "level3", "level4"]
-            }
-          },
-          percents: {
-            type: Type.OBJECT,
-            properties: {
-              level0: { type: Type.NUMBER },
-              level1: { type: Type.NUMBER },
-              level2: { type: Type.NUMBER },
-              level3: { type: Type.NUMBER },
-              level4: { type: Type.NUMBER }
-            }
-          },
+          table: { type: Type.ARRAY, items: { type: Type.OBJECT, properties: { skill: { type: Type.STRING }, level0: { type: Type.STRING }, level1: { type: Type.STRING }, level2: { type: Type.STRING }, level3: { type: Type.STRING }, level4: { type: Type.STRING } }, required: ["skill", "level1", "level2", "level3", "level4"] } },
+          percents: { type: Type.OBJECT, properties: { level0: { type: Type.NUMBER }, level1: { type: Type.NUMBER }, level2: { type: Type.NUMBER }, level3: { type: Type.NUMBER }, level4: { type: Type.NUMBER } } },
           summary: { type: Type.STRING }
         };
-
         if (isComparison) {
-          schemaProperties.percentsOld = {
-            type: Type.OBJECT,
-            properties: {
-              level0: { type: Type.NUMBER },
-              level1: { type: Type.NUMBER },
-              level2: { type: Type.NUMBER },
-              level3: { type: Type.NUMBER },
-              level4: { type: Type.NUMBER }
-            }
-          };
+          schemaProperties.percentsOld = { type: Type.OBJECT, properties: { level0: { type: Type.NUMBER }, level1: { type: Type.NUMBER }, level2: { type: Type.NUMBER }, level3: { type: Type.NUMBER }, level4: { type: Type.NUMBER } } };
         }
 
+        // --- GPT Branch ---
+        if (isGptModel) {
+          if (!gptApiKey) throw new Error('Bạn cần nhập OpenAI API Key để sử dụng model GPT.');
+          const gptMessages = [
+            { role: 'system', content: 'Bạn là chuyên gia đánh giá ESDM. Hãy trả lời dưới dạng JSON thầu, không giải thích.' },
+            { role: 'user', content: [{ type: 'text', text: prompt }] }
+          ];
+          const gptRes = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${gptApiKey}` },
+            body: JSON.stringify({ model: activeModel, response_format: { type: 'json_object' }, messages: gptMessages })
+          });
+          if (!gptRes.ok) {
+            const errData = await gptRes.json();
+            throw new Error(errData.error?.message || 'Lỗi OpenAI API.');
+          }
+          const gptData = await gptRes.json();
+          const gptText = gptData.choices?.[0]?.message?.content || '{}';
+          return { esdmResult: JSON.parse(gptText) };
+        }
+
+        // --- Gemini Branch ---
+        const ai = new GoogleGenAI({ apiKey: apiKey || process.env.API_KEY || (import.meta as any).env?.VITE_GEMINI_API_KEY });
+
         const response: GenerateContentResponse = await ai.models.generateContent({
-          model: 'gemini-3-pro-preview',
+          model: activeModel === 'gemini-2.5-flash' ? 'gemini-2.5-flash-preview-04-17' : activeModel,
           contents: { parts: [...parts, { text: prompt }] },
           config: {
             responseMimeType: "application/json",
@@ -2038,12 +2014,14 @@ const App: React.FC = () => {
   };
 
   // --- APP CONTENT IF VERIFIED ---
-  const [appMode, setAppMode] = useState<number>(3); // Default to Mode 3 for now since user is focused there
-  const [globalApiKey, setGlobalApiKey] = useState<string>(() => localStorage.getItem("ESDM_API_KEY") || "");
+  const [appMode, setAppMode] = useState<number>(3); // Default to Mode 3
+  const [selectedModel, setSelectedModel] = useState<string>(() => localStorage.getItem("ESDM_MODEL") || "gemini-2.5-flash");
+  const [globalApiKey, setGlobalApiKey] = useState<string>(() => localStorage.getItem("ESDM_GEMINI_KEY") || "");
+  const [gptApiKey, setGptApiKey] = useState<string>(() => localStorage.getItem("ESDM_GPT_KEY") || "");
 
-  useEffect(() => {
-    localStorage.setItem("ESDM_API_KEY", globalApiKey);
-  }, [globalApiKey]);
+  useEffect(() => { localStorage.setItem("ESDM_MODEL", selectedModel); }, [selectedModel]);
+  useEffect(() => { localStorage.setItem("ESDM_GEMINI_KEY", globalApiKey); }, [globalApiKey]);
+  useEffect(() => { localStorage.setItem("ESDM_GPT_KEY", gptApiKey); }, [gptApiKey]);
 
   // --- MODE 1 STATE ---
   const [files, setFiles] = useState<File[]>([]);
@@ -2429,6 +2407,8 @@ const App: React.FC = () => {
           selectedLevels,
           selectedColumns,
           apiKey: globalApiKey,
+          gptApiKey,
+          model: selectedModel,
           onProgress: (p) => setLoadingProgress(p)
         }
       }, 1);
@@ -2812,14 +2792,48 @@ const App: React.FC = () => {
             </div>
             <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-700 to-indigo-500">ESDM Expert v2.5.0</h1>
           </div>
-          <div className="flex items-center gap-2">
-            <input
-              type="password"
-              placeholder="Nhập Gemini API Key..."
-              value={globalApiKey}
-              onChange={(e) => setGlobalApiKey(e.target.value)}
-              className="text-sm bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 w-48 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
-            />
+          {/* Settings toolbar: Model + Keys */}
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Model Selector */}
+            <select
+              value={selectedModel}
+              onChange={(e) => setSelectedModel(e.target.value)}
+              className="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            >
+              <optgroup label="Gemini">
+                <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                <option value="gemini-2.5-pro-preview-05-06">Gemini 2.5 Pro</option>
+                <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+              </optgroup>
+              <optgroup label="OpenAI">
+                <option value="gpt-4.1-mini">GPT-4.1 mini</option>
+                <option value="gpt-4.1">GPT-4.1</option>
+              </optgroup>
+            </select>
+
+            {/* Gemini Key (hidden if GPT model selected) */}
+            {!selectedModel.startsWith('gpt') && (
+              <input
+                type="password"
+                placeholder="Gemini API Key (tùy chọn)"
+                value={globalApiKey}
+                onChange={(e) => setGlobalApiKey(e.target.value)}
+                className="text-xs bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 w-44 focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono"
+              />
+            )}
+
+            {/* GPT Key (shown if GPT model selected) */}
+            {selectedModel.startsWith('gpt') && (
+              <input
+                type="password"
+                placeholder="OpenAI API Key (bắt buộc)"
+                value={gptApiKey}
+                onChange={(e) => setGptApiKey(e.target.value)}
+                className="text-xs bg-slate-50 border border-amber-300 rounded-lg px-3 py-2 w-44 focus:outline-none focus:ring-2 focus:ring-amber-500 font-mono"
+              />
+            )}
+
+            {/* Mode selector */}
             <select
               value={appMode}
               onChange={(e) => setAppMode(Number(e.target.value))}
