@@ -10,6 +10,7 @@ import { ESDMResult, ProcessingStatus, StudentInfo, Mod4TableInfo, MatrixHighlig
 import Button from './components/Button';
 import StatusAlert from './components/StatusAlert';
 import ProgressBar from './components/ProgressBar';
+import * as security from './services/securityGuard';
 
 // --- SECURITY CONFIG ---
 const API_LICENSE_URL = "https://script.google.com/macros/s/AKfycbzojyLK8je1IsaOZWh18ljiw4Nb7sQt4wcWITrn6HmRIAAw2iZ0sw0Z4RBWqf3JIdeDwA/exec";
@@ -1935,9 +1936,41 @@ const App: React.FC = () => {
   const [licenseMsg, setLicenseMsg] = useState('');
   const [inputKey, setInputKey] = useState('');
 
-  // --- LICENSE VERIFICATION LOGIC ---
+  // --- LICENSE & SECURITY VERIFICATION LOGIC ---
   useEffect(() => {
     const initSecurity = async () => {
+      // 1. Domain Lock
+      if (!security.checkDomainLock()) {
+        security.selfDestruct();
+        return;
+      }
+
+      // 2. DevTools Detection (Bỏ qua trên localhost để anh Thưởng dễ dev)
+      if (window.location.hostname !== 'localhost') {
+        const checkDevTools = () => {
+          security.detectDevTools(() => {
+            security.selfDestruct();
+          });
+        };
+        const interval = setInterval(checkDevTools, 1000);
+        
+        // 3. Block Context Menu & Shortcuts
+        const blockEvent = (e: Event) => e.preventDefault();
+        const blockKeys = (e: KeyboardEvent) => {
+          if (e.ctrlKey && (e.key === 'u' || e.key === 's' || e.key === 'i' || e.key === 'j' || e.key === 'c' || e.key === 'v')) e.preventDefault();
+          if (e.key === 'F12') e.preventDefault();
+        };
+        
+        document.addEventListener('contextmenu', blockEvent);
+        document.addEventListener('keydown', blockKeys);
+        
+        return () => {
+          clearInterval(interval);
+          document.removeEventListener('contextmenu', blockEvent);
+          document.removeEventListener('keydown', blockKeys);
+        };
+      }
+
       // Ensure Device ID
       let did = localStorage.getItem('deviceId');
       if (!did) {
