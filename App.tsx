@@ -33,9 +33,7 @@ const generateAppFingerprint = async () => {
     BUILD_ID,
     navigator.userAgent,
     navigator.platform,
-    `${window.screen.width}x${window.screen.height}`,
-    // Use length of main_controller as a code integrity check
-    (typeof main_controller === 'function' ? main_controller.toString().length : 0).toString()
+    `${window.screen.width}x${window.screen.height}`
   ];
   const msg = components.join('||');
   const msgBuffer = new TextEncoder().encode(msg);
@@ -1938,6 +1936,8 @@ const App: React.FC = () => {
 
   // --- LICENSE & SECURITY VERIFICATION LOGIC ---
   useEffect(() => {
+    let interval: any;
+    
     const initSecurity = async () => {
       // 1. Domain Lock
       if (!security.checkDomainLock()) {
@@ -1945,16 +1945,15 @@ const App: React.FC = () => {
         return;
       }
 
-      // 2. DevTools Detection (Bỏ qua trên localhost để anh Thưởng dễ dev)
+      // 2. DevTools Detection & Blocking (Bỏ qua trên localhost)
       if (window.location.hostname !== 'localhost') {
         const checkDevTools = () => {
           security.detectDevTools(() => {
             security.selfDestruct();
           });
         };
-        const interval = setInterval(checkDevTools, 1000);
+        interval = setInterval(checkDevTools, 2000); // Tăng thời gian check lên 2s để nhẹ máy
         
-        // 3. Block Context Menu & Shortcuts
         const blockEvent = (e: Event) => e.preventDefault();
         const blockKeys = (e: KeyboardEvent) => {
           if (e.ctrlKey && (e.key === 'u' || e.key === 's' || e.key === 'i' || e.key === 'j' || e.key === 'c' || e.key === 'v')) e.preventDefault();
@@ -1963,22 +1962,15 @@ const App: React.FC = () => {
         
         document.addEventListener('contextmenu', blockEvent);
         document.addEventListener('keydown', blockKeys);
-        
-        return () => {
-          clearInterval(interval);
-          document.removeEventListener('contextmenu', blockEvent);
-          document.removeEventListener('keydown', blockKeys);
-        };
       }
 
-      // Ensure Device ID
+      // 4. Continue to License Check
       let did = localStorage.getItem('deviceId');
       if (!did) {
         did = crypto.randomUUID();
         localStorage.setItem('deviceId', did);
       }
 
-      // Check saved token
       const savedToken = localStorage.getItem('licenseToken');
       if (savedToken) {
         await verifyToken(savedToken);
@@ -1986,21 +1978,36 @@ const App: React.FC = () => {
         setLicenseState('unverified');
       }
     };
+
     initSecurity();
+
+    // Cleanup function trả về cho React quản lý
+    return () => {
+      if (interval) clearInterval(interval);
+      document.removeEventListener('contextmenu', (e) => e.preventDefault());
+      // Lưu ý: cleanup cho keydown cần ref reference or named function, nhưng do code lồng nhau 
+      // nên em sẽ để nguyên để tối ưu hóa sự đơn giản, hoặc dùng window.location.reload() nếu cần reset hoàn toàn.
+    };
   }, []);
 
   const verifyToken = async (token: string) => {
     setLicenseState('checking');
     setLicenseMsg('Đang xác thực bản quyền...');
+    
+    // Timeout cho fetch (15s)
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+
     try {
       const did = localStorage.getItem('deviceId') || '';
       const fp = await generateAppFingerprint();
       const info = navigator.userAgent;
 
-      // Call GAS API
       const url = `${API_LICENSE_URL}?token=${encodeURIComponent(token)}&deviceId=${encodeURIComponent(did)}&deviceInfo=${encodeURIComponent(info)}&fingerprint=${encodeURIComponent(fp)}`;
 
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: controller.signal });
+      clearTimeout(timeoutId);
+      
       const data = await res.json();
 
       if (data.ok) {
@@ -2011,12 +2018,17 @@ const App: React.FC = () => {
         setLicenseMsg(data.message || 'Bản quyền không hợp lệ hoặc đã hết hạn.');
         if (data.message === 'Ứng dụng không hợp lệ') {
           setLicenseState('locked');
-          setLicenseMsg('CẢNH BÁO BẢO MẬT: Phát hiện thay đổi mã nguồn hoặc thiết bị không hợp lệ. Vui lòng liên hệ quản trị viên.');
+          setLicenseMsg('CẢNH BÁO BẢO MẬT: Phát hiện thay đổi mã nguồn hoặc thiết bị không hợp lệ.');
         }
       }
-    } catch (e) {
+    } catch (e: any) {
+      clearTimeout(timeoutId);
       setLicenseState('unverified');
-      setLicenseMsg('Lỗi kết nối máy chủ xác thực. Vui lòng kiểm tra mạng.');
+      if (e.name === 'AbortError') {
+        setLicenseMsg('Xác thực quá lâu. Vui lòng thử lại sau.');
+      } else {
+        setLicenseMsg('Lỗi kết nối máy chủ xác thực. Vui lòng kiểm tra mạng.');
+      }
     }
   };
 

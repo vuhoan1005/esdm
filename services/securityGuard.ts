@@ -37,19 +37,30 @@ export const detectDevTools = (callback: () => void) => {
   const isOuterInnerDiff = window.outerWidth - window.innerWidth > threshold || 
                           window.outerHeight - window.innerHeight > threshold;
   
-  if (isOuterInnerDiff) devtoolsOpen = true;
-
-  // Method 2: Use debugger timing (anti-debugger)
-  const startTime = new Date().getTime();
-  // eslint-disable-next-line no-debugger
-  debugger;
-  const endTime = new Date().getTime();
-  if (endTime - startTime > 100) {
+  if (isOuterInnerDiff) {
     devtoolsOpen = true;
   }
 
-  if (devtoolsOpen) {
-    callback();
+  // Method 2: Check standard console behavior (Safer than debugger)
+  const devtools = {
+    isOpen: false,
+    orientation: undefined as string | undefined
+  };
+  const threshold2 = 160;
+  
+  const emit = () => {
+    if (devtools.isOpen) {
+      callback();
+    }
+  };
+
+  // Logic kiểm tra kích thước lần nữa nhưng chi tiết hơn
+  if (
+    ((window as any).Firebug && (window as any).Firebug.chrome && (window as any).Firebug.chrome.isInitialized) || 
+    isOuterInnerDiff
+  ) {
+    devtools.isOpen = true;
+    emit();
   }
 };
 
