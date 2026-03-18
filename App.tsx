@@ -1061,7 +1061,7 @@ async function original_main_controller(input: CoreInput, mode: number): Promise
         const { files, selectedLevels, selectedColumns, apiKey, gptApiKey, model, onProgress } = payload;
         if (!files || !selectedLevels || !selectedColumns) throw new Error("Missing params");
 
-        const isGptModel = (model || 'gemini-1.5-flash-latest').startsWith('gpt');
+        const isGptModel = (model || 'gemini-2.0-flash-exp').startsWith('gpt');
         const parts = [];
         const totalFiles = files.length;
 
@@ -1080,7 +1080,7 @@ async function original_main_controller(input: CoreInput, mode: number): Promise
           if (onProgress) onProgress(Math.round(((i + 1) / totalFiles) * 30));
         }
 
-        const activeModel = model || 'gemini-1.5-flash-latest';
+        const activeModel = model || 'gemini-2.5-flash';
 
         // --- Build prompt and schema (used by both GPT and Gemini branches) ---
         const levelsPrompt = selectedLevels.map(l => `CẤP ĐỘ ${l}`).join(', ');
@@ -1506,7 +1506,7 @@ YÊU CẦU CHI TIẾT NỘI DUNG "details":
       // 2. Call Gemini
       const { apiKey } = input.payload;
       const ai = new GoogleGenAI({ apiKey: apiKey || process.env.API_KEY || (import.meta as any).env?.VITE_GEMINI_API_KEY });
-      const activeModel = input.payload.model || 'gemini-1.5-flash-latest';
+      const activeModel = input.payload.model || 'gemini-3-flash-preview';
       const response = await ai.models.generateContent({
         model: activeModel,
         contents: { parts: [{ text: prompt }] },
@@ -2017,7 +2017,7 @@ const App: React.FC = () => {
 
   // --- APP CONTENT IF VERIFIED ---
   const [appMode, setAppMode] = useState<number>(3); // Default to Mode 3
-  const VALID_MODELS = ['gemini-2.0-flash-exp', 'gemini-1.5-flash-latest', 'gemini-1.5-pro-latest', 'gpt-4.1-mini', 'gpt-4.1'];
+  const VALID_MODELS = ['gemini-2.0-flash-exp', 'gemini-2.5-flash', 'gemini-3-flash-preview', 'gpt-4.1-mini', 'gpt-4.1'];
   const [selectedModel, setSelectedModel] = useState<string>(() => {
     const saved = localStorage.getItem("ESDM_MODEL");
     return (saved && VALID_MODELS.includes(saved)) ? saved : "gemini-2.0-flash-exp";
@@ -2808,9 +2808,9 @@ const App: React.FC = () => {
               className="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <optgroup label="Gemini">
-                <option value="gemini-2.0-flash-exp">Gemini 2.0 Flash (Exp)</option>
-                <option value="gemini-1.5-flash-latest">Gemini 1.5 Flash</option>
-                <option value="gemini-1.5-pro-latest">Gemini 1.5 Pro</option>
+                <option value="gemini-2.0-flash-exp">Gemini 2.0 Flash</option>
+                <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                <option value="gemini-3-flash-preview">Gemini 3.0 Flash (Preview)</option>
               </optgroup>
               <optgroup label="OpenAI">
                 <option value="gpt-4.1-mini">GPT-4.1 mini</option>
