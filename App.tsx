@@ -1061,7 +1061,7 @@ async function original_main_controller(input: CoreInput, mode: number): Promise
         const { files, selectedLevels, selectedColumns, apiKey, gptApiKey, model, onProgress } = payload;
         if (!files || !selectedLevels || !selectedColumns) throw new Error("Missing params");
 
-        const isGptModel = (model || 'gemini-2.0-flash-exp').startsWith('gpt');
+        const isGptModel = (model || 'gemini-3-flash-preview').startsWith('gpt');
         const parts = [];
         const totalFiles = files.length;
 
@@ -1080,7 +1080,7 @@ async function original_main_controller(input: CoreInput, mode: number): Promise
           if (onProgress) onProgress(Math.round(((i + 1) / totalFiles) * 30));
         }
 
-        const activeModel = model || 'gemini-2.5-flash';
+        const activeModel = model || 'gemini-3-flash-preview';
 
         // --- Build prompt and schema (used by both GPT and Gemini branches) ---
         const levelsPrompt = selectedLevels.map(l => `CẤP ĐỘ ${l}`).join(', ');
@@ -2017,10 +2017,10 @@ const App: React.FC = () => {
 
   // --- APP CONTENT IF VERIFIED ---
   const [appMode, setAppMode] = useState<number>(3); // Default to Mode 3
-  const VALID_MODELS = ['gemini-2.0-flash-exp', 'gemini-2.5-flash', 'gemini-3-flash-preview', 'gpt-4.1-mini', 'gpt-4.1'];
+  const VALID_MODELS = ['gemini-3-flash-preview', 'gpt-4.1-mini', 'gpt-4.1-nano'];
   const [selectedModel, setSelectedModel] = useState<string>(() => {
     const saved = localStorage.getItem("ESDM_MODEL");
-    return (saved && VALID_MODELS.includes(saved)) ? saved : "gemini-2.0-flash-exp";
+    return (saved && VALID_MODELS.includes(saved)) ? saved : "gemini-3-flash-preview";
   });
   const [globalApiKey, setGlobalApiKey] = useState<string>(() => localStorage.getItem("ESDM_GEMINI_KEY") || "");
   const [gptApiKey, setGptApiKey] = useState<string>(() => localStorage.getItem("ESDM_GPT_KEY") || "");
@@ -2808,13 +2808,11 @@ const App: React.FC = () => {
               className="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <optgroup label="Gemini">
-                <option value="gemini-2.0-flash-exp">Gemini 2.0 Flash</option>
-                <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
                 <option value="gemini-3-flash-preview">Gemini 3.0 Flash (Preview)</option>
               </optgroup>
               <optgroup label="OpenAI">
                 <option value="gpt-4.1-mini">GPT-4.1 mini</option>
-                <option value="gpt-4.1">GPT-4.1</option>
+                <option value="gpt-4.1-nano">GPT-4.1 nano</option>
               </optgroup>
             </select>
 
