@@ -8,7 +8,7 @@ export default defineConfig(({ mode }) => {
     const isProd = mode === 'production';
 
     return {
-        base: '/baocaoesdm/',
+        base: '/esdm/',
       server: {
         port: 3000,
         host: '0.0.0.0',

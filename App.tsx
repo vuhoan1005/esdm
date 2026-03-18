@@ -1522,7 +1522,7 @@ YÊU CẦU CHI TIẾT NỘI DUNG "details":
       // 3. Generate DOCX using 'docx' library (creates real .docx file)
       let logoData: ArrayBuffer | null = null;
       try {
-        const resp = await fetch('/baocaoesdm/logo.png');
+        const resp = await fetch('/esdm/logo.png');
         if (resp.ok) {
           logoData = await resp.arrayBuffer();
         }
