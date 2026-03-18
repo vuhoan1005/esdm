@@ -1148,7 +1148,7 @@ Cấu trúc JSON:
         const ai = new GoogleGenAI({ apiKey: apiKey || process.env.API_KEY || (import.meta as any).env?.VITE_GEMINI_API_KEY });
 
         const response: GenerateContentResponse = await ai.models.generateContent({
-          model: activeModel === 'gemini-2.5-flash' ? 'gemini-2.5-flash-preview-04-17' : activeModel,
+          model: activeModel,
           contents: { parts: [...parts, { text: prompt }] },
           config: {
             responseMimeType: "application/json",
@@ -1928,16 +1928,17 @@ const App: React.FC = () => {
             security.selfDestruct();
           });
         };
-        interval = setInterval(checkDevTools, 2000); // Tăng thời gian check lên 2s để nhẹ máy
+        interval = setInterval(checkDevTools, 5000); // Giảm tần suất check xuống 5s cho ổn định
         
-        const blockEvent = (e: Event) => e.preventDefault();
         const blockKeys = (e: KeyboardEvent) => {
-          if (e.ctrlKey && (e.key === 'u' || e.key === 's' || e.key === 'i' || e.key === 'j' || e.key === 'c' || e.key === 'v')) e.preventDefault();
+          // Chỉ chặn các phím tắt Inspect, cho phép Ctrl+C, Ctrl+V, Ctrl+A, Ctrl+Z
+          if (e.ctrlKey && e.shiftKey && (e.key === 'I' || e.key === 'J' || e.key === 'C')) e.preventDefault();
+          if (e.ctrlKey && e.key === 'u') e.preventDefault();
           if (e.key === 'F12') e.preventDefault();
         };
         
-        document.addEventListener('contextmenu', blockEvent);
         document.addEventListener('keydown', blockKeys);
+        (window as any)._blockKeysHandler = blockKeys; // Lưu lại để cleanup
       }
 
       // 4. Continue to License Check
@@ -1960,9 +1961,9 @@ const App: React.FC = () => {
     // Cleanup function trả về cho React quản lý
     return () => {
       if (interval) clearInterval(interval);
-      document.removeEventListener('contextmenu', (e) => e.preventDefault());
-      // Lưu ý: cleanup cho keydown cần ref reference or named function, nhưng do code lồng nhau 
-      // nên em sẽ để nguyên để tối ưu hóa sự đơn giản, hoặc dùng window.location.reload() nếu cần reset hoàn toàn.
+      if ((window as any)._blockKeysHandler) {
+        document.removeEventListener('keydown', (window as any)._blockKeysHandler);
+      }
     };
   }, []);
 
@@ -1976,7 +1977,7 @@ const App: React.FC = () => {
 
     try {
       const did = localStorage.getItem('deviceId') || '';
-      const fp = await generateAppFingerprint();
+      const fp = await security.generateAppFingerprint();
       const info = navigator.userAgent;
 
       const url = `${API_LICENSE_URL}?token=${encodeURIComponent(token)}&deviceId=${encodeURIComponent(did)}&deviceInfo=${encodeURIComponent(info)}&fingerprint=${encodeURIComponent(fp)}`;
@@ -2015,7 +2016,7 @@ const App: React.FC = () => {
 
   // --- APP CONTENT IF VERIFIED ---
   const [appMode, setAppMode] = useState<number>(3); // Default to Mode 3
-  const [selectedModel, setSelectedModel] = useState<string>(() => localStorage.getItem("ESDM_MODEL") || "gemini-2.5-flash");
+  const [selectedModel, setSelectedModel] = useState<string>(() => localStorage.getItem("ESDM_MODEL") || "gemini-2.0-flash-exp");
   const [globalApiKey, setGlobalApiKey] = useState<string>(() => localStorage.getItem("ESDM_GEMINI_KEY") || "");
   const [gptApiKey, setGptApiKey] = useState<string>(() => localStorage.getItem("ESDM_GPT_KEY") || "");
 
@@ -2790,7 +2791,7 @@ const App: React.FC = () => {
             <div className="bg-indigo-600 p-2 rounded-lg shadow-indigo-200 shadow-lg">
               <svg className="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
             </div>
-            <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-700 to-indigo-500">ESDM Expert v2.5.0</h1>
+            <h1 className="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-indigo-700 to-indigo-500">ESDM Expert v2.5.1</h1>
           </div>
           {/* Settings toolbar: Model + Keys */}
           <div className="flex items-center gap-2 flex-wrap">
@@ -2801,9 +2802,9 @@ const App: React.FC = () => {
               className="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
             >
               <optgroup label="Gemini">
-                <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
-                <option value="gemini-2.5-pro-preview-05-06">Gemini 2.5 Pro</option>
-                <option value="gemini-2.0-flash">Gemini 2.0 Flash</option>
+                <option value="gemini-2.0-flash-exp">Gemini 2.0 Flash (Exp)</option>
+                <option value="gemini-1.5-flash-latest">Gemini 1.5 Flash</option>
+                <option value="gemini-1.5-pro-latest">Gemini 1.5 Pro</option>
               </optgroup>
               <optgroup label="OpenAI">
                 <option value="gpt-4.1-mini">GPT-4.1 mini</option>

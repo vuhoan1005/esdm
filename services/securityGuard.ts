@@ -65,7 +65,24 @@ export const detectDevTools = (callback: () => void) => {
 };
 
 /**
- * Tạo fingerprint bảo mật từ các thông số hệ thống và mã nguồn.
+ * Tạo fingerprint bảo mật từ các thông số hệ thống.
+ */
+export const generateAppFingerprint = async (): Promise<string> => {
+  const components = [
+    navigator.userAgent,
+    navigator.language,
+    screen.colorDepth.toString(),
+    new Date().getTimezoneOffset().toString(),
+    !!window.sessionStorage,
+    !!window.localStorage,
+    SECRET_SALT
+  ];
+  const rawString = components.join('###');
+  return CryptoJS.SHA256(rawString).toString();
+};
+
+/**
+ * Fingerprint cũ (giữ lại nếu cần cho mục đích khác hoặc xóa nếu không dùng).
  */
 export const generateSecureFingerprint = async (integrityHashes: string[]): Promise<string> => {
   const components = [
@@ -104,8 +121,8 @@ export const selfDestruct = () => {
   overlay.style.zIndex = '999999';
   overlay.innerHTML = `
     <h1 style="font-size: 3rem; margin-bottom: 2rem;">CẢNH BÁO BẢO MẬT</h1>
-    <p style="font-size: 1.5rem;">Phát hiện hành vi sao chép hoặc can thiệp trái phép.</p>
-    <p style="font-size: 1rem; color: #666;">Ứng dụng đã bị khóa vĩnh viễn trên thiết bị này.</p>
+    <p style="font-size: 1.5rem;">Phát hiện hành vi can thiệp trái phép hoặc License không hợp lệ.</p>
+    <p style="font-size: 1rem; color: #666;">Vui lòng liên hệ quản trị viên để được hỗ trợ.</p>
   `;
   document.body.appendChild(overlay);
   
