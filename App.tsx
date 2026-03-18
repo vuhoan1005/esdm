@@ -1061,7 +1061,7 @@ async function original_main_controller(input: CoreInput, mode: number): Promise
         const { files, selectedLevels, selectedColumns, apiKey, gptApiKey, model, onProgress } = payload;
         if (!files || !selectedLevels || !selectedColumns) throw new Error("Missing params");
 
-        const isGptModel = (model || 'gemini-2.5-flash').startsWith('gpt');
+        const isGptModel = (model || 'gemini-1.5-flash-latest').startsWith('gpt');
         const parts = [];
         const totalFiles = files.length;
 
@@ -1080,7 +1080,7 @@ async function original_main_controller(input: CoreInput, mode: number): Promise
           if (onProgress) onProgress(Math.round(((i + 1) / totalFiles) * 30));
         }
 
-        const activeModel = model || 'gemini-2.5-flash';
+        const activeModel = model || 'gemini-1.5-flash-latest';
 
         // --- Build prompt and schema (used by both GPT and Gemini branches) ---
         const levelsPrompt = selectedLevels.map(l => `CẤP ĐỘ ${l}`).join(', ');
@@ -1506,8 +1506,9 @@ YÊU CẦU CHI TIẾT NỘI DUNG "details":
       // 2. Call Gemini
       const { apiKey } = input.payload;
       const ai = new GoogleGenAI({ apiKey: apiKey || process.env.API_KEY || (import.meta as any).env?.VITE_GEMINI_API_KEY });
+      const activeModel = input.payload.model || 'gemini-1.5-flash-latest';
       const response = await ai.models.generateContent({
-        model: 'gemini-3-flash-preview',
+        model: activeModel,
         contents: { parts: [{ text: prompt }] },
         config: {
           responseMimeType: "application/json"
@@ -2016,7 +2017,11 @@ const App: React.FC = () => {
 
   // --- APP CONTENT IF VERIFIED ---
   const [appMode, setAppMode] = useState<number>(3); // Default to Mode 3
-  const [selectedModel, setSelectedModel] = useState<string>(() => localStorage.getItem("ESDM_MODEL") || "gemini-2.0-flash-exp");
+  const VALID_MODELS = ['gemini-2.0-flash-exp', 'gemini-1.5-flash-latest', 'gemini-1.5-pro-latest', 'gpt-4.1-mini', 'gpt-4.1'];
+  const [selectedModel, setSelectedModel] = useState<string>(() => {
+    const saved = localStorage.getItem("ESDM_MODEL");
+    return (saved && VALID_MODELS.includes(saved)) ? saved : "gemini-2.0-flash-exp";
+  });
   const [globalApiKey, setGlobalApiKey] = useState<string>(() => localStorage.getItem("ESDM_GEMINI_KEY") || "");
   const [gptApiKey, setGptApiKey] = useState<string>(() => localStorage.getItem("ESDM_GPT_KEY") || "");
 
@@ -2604,6 +2609,7 @@ const App: React.FC = () => {
         action: 'GENERATE_REPORT',
         payload: {
           apiKey: globalApiKey,
+          model: selectedModel,
           module3Data: {
             childInfo: mod3ChildInfo,
             fieldGroups: mod3FieldGroups
